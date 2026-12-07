@@ -70,7 +70,7 @@ By default, ReID requires a bounding-box area greater than 5,000 pixels for
 enrollment and matching, so small or distant vehicles may not be identified.
 CPU inference can be slow, especially with several cameras.
 
-**Prerequisites:** A separately provisioned Smart Intersection installation,
+**Prerequisites:** A Smart Intersection installation provisioned by the setup above,
 including its scene ZIP, videos, detection model, Manager/MQTT credentials,
 and nginx certificate; Tracker, ReID, and Analytics images with Tracker
 `reid_sighting` and ReID decision support; and the DL Streamer image used by
@@ -81,15 +81,9 @@ The recipe's root `install.sh` runs `docker compose down -v`; do not run it
 against another active deployment or data you need to keep. This overlay does
 not alter the generated top-level Compose file or existing scene data.
 
-The installer generates a separate VDMS CA and client and server certificates in
-`smart-intersection/src/secrets/reid/`. For an existing installation, generate
-them without rerunning the full installer:
-
-```bash
-bash smart-intersection/install.sh --reid-certs-only
-```
-
-Existing certificates are preserved; an incomplete set must be restored before
+The setup generates a separate VDMS CA and client and server certificates in
+`smart-intersection/src/secrets/reid/`. Existing certificates are preserved;
+an incomplete set must be restored before
 the installer can continue. The directory is private to the installing user,
 while the mounted keys are readable by the containers' non-root users. Protect
 the directory and rotate the certificates before they expire (825 days). The CA

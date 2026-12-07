@@ -46,11 +46,6 @@ generate_reid_certificates() (
     mv -T "$temp_dir" "$cert_dir"
 )
 
-if [ "${1:-}" = "--reid-certs-only" ]; then
-    generate_reid_certificates
-    exit
-fi
-
 docker run --rm -t \
     -e http_proxy -e https_proxy -e no_proxy \
     -v $(pwd)/init.sh:/init.sh \

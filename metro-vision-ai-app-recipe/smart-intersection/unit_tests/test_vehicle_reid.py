@@ -5,6 +5,7 @@ import base64
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -96,11 +97,23 @@ def test_prepare_config_rejects_missing_or_incompatible_pipeline():
     prepare.build_config({"config": {"pipelines": [{"name": "bad", "pipeline": "fakesrc"}]}})
 
 
-def test_install_generates_and_preserves_reid_certificates(tmp_path):
+def test_install_generates_and_preserves_reid_certificates(tmp_path, monkeypatch):
   installer = tmp_path / "install.sh"
   shutil.copyfile(APP_DIR / "install.sh", installer)
-  command = ["bash", str(installer), "--reid-certs-only"]
-  subprocess.run(command, check=True, capture_output=True)
+  bin_dir = tmp_path / "bin"
+  bin_dir.mkdir()
+  for name in ("docker", "sudo"):
+    (bin_dir / name).symlink_to(shutil.which("true"))
+  monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+  monkeypatch.setenv("ENABLE_TC", "false")
+  monkeypatch.setenv("USER", "test-user")
+  (tmp_path / "src/secrets").mkdir(parents=True)
+  nginx_dir = tmp_path / "src/nginx/ssl"
+  nginx_dir.mkdir(parents=True)
+  (nginx_dir / "server.key").touch()
+  (nginx_dir / "server.crt").touch()
+  command = ["bash", "-e", str(installer)]
+  subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
   cert_dir = tmp_path / "src/secrets/reid"
   assert cert_dir.stat().st_mode & 0o777 == 0o700
   for name in ("client", "server"):
@@ -111,10 +124,10 @@ def test_install_generates_and_preserves_reid_certificates(tmp_path):
       verify += ["-verify_hostname", "reid.scenescape.intel.com"]
     subprocess.run(verify + [str(cert_dir / f"{name}.crt")], check=True, capture_output=True)
   original = (cert_dir / "server.key").read_bytes()
-  subprocess.run(command, check=True, capture_output=True)
+  subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
   assert (cert_dir / "server.key").read_bytes() == original
   (cert_dir / "client.crt").unlink()
-  result = subprocess.run(command, capture_output=True, text=True)
+  result = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
   assert result.returncode != 0
   assert "Incomplete ReID certificates" in result.stderr
   assert (cert_dir / "server.key").read_bytes() == original
