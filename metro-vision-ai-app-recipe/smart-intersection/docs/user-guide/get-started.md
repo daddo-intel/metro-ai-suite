@@ -74,16 +74,28 @@ CPU inference can be slow, especially with several cameras.
 including its scene ZIP, videos, detection model, Manager/MQTT credentials,
 and nginx certificate; Tracker, ReID, and Analytics images with Tracker
 `reid_sighting` and ReID decision support; and the DL Streamer image used by
-the recipe. Prepare certificates for VDMS separately from the Manager/MQTT
-CA: a CA, a server certificate with DNS SAN `reid.scenescape.intel.com` and
-server key, and a client certificate and key signed by that CA. Protect private
-keys and make the client key readable by the ReID image's built-in non-root
-user (UID `1001` in the `2026.3.0-rc2` image). The broker certificate and key
-must also be readable by the recipe's configured `UID` and `GID`.
+the recipe. The broker certificate and key must be readable by the recipe's
+configured `UID` and `GID`.
 
 The recipe's root `install.sh` runs `docker compose down -v`; do not run it
 against another active deployment or data you need to keep. This overlay does
 not alter the generated top-level Compose file or existing scene data.
+
+The installer generates a separate VDMS CA and client and server certificates in
+`smart-intersection/src/secrets/reid/`. For an existing installation, generate
+them without rerunning the full installer:
+
+```bash
+bash smart-intersection/install.sh --reid-certs-only
+```
+
+Existing certificates are preserved; an incomplete set must be restored before
+the installer can continue. The directory is private to the installing user,
+while the mounted keys are readable by the containers' non-root users. Protect
+the directory and rotate the certificates before they expire (825 days). The CA
+private key is discarded after generation, so rotation requires a new complete
+set and restarting both VDMS and ReID. For externally managed certificates, the
+five `REID_*_FILE` variables in the overlay can override the default paths.
 
 From the recipe root, download the pinned model and prepare a separate config
 and OpenVINO model. The utility checks the model SHA-256 and refuses to
@@ -110,21 +122,14 @@ export VEHICLE_REID_DIR="$VEHICLE_REID_CACHE/prepared"
 If the model has already been prepared, skip the download and preparation
 commands and set `VEHICLE_REID_DIR` to the existing prepared directory.
 
-Set the compatible image names and certificate file paths in your shell,
-without putting private keys or passwords in source control. The `SUPASS`
-variable and the recipe's normal `.env` settings are also required.
+Set the compatible image names in your shell. The `SUPASS` variable and the
+recipe's normal `.env` settings are also required.
 
 ```bash
 export SAMPLE_APP=smart-intersection
 export TRACKER_IMAGE='<tracker-image-with-reid-sighting>'
 export REID_SERVICE_IMAGE='<reid-image-with-tracker-ingest>'
 export ANALYTICS_IMAGE='<analytics-image-with-reid-decisions>'
-export REID_CA_FILE='<absolute-path-to-vdms-ca>'
-export REID_CLIENT_CERT_FILE='<absolute-path-to-client-cert>'
-export REID_CLIENT_KEY_FILE='<absolute-path-to-client-key>'
-export REID_SERVER_CERT_FILE='<absolute-path-to-vdms-server-cert>'
-export REID_SERVER_KEY_FILE='<absolute-path-to-vdms-server-key>'
-
 COMPOSE_PROFILES= docker compose -p smart-intersection-reid -f compose-scenescape.yml \
   -f smart-intersection/compose-tracker-reid-overlay.yml up -d
 ```

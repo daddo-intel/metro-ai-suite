@@ -6,7 +6,9 @@ import importlib.util
 import json
 import math
 from pathlib import Path
+import shutil
 import struct
+import subprocess
 import sys
 import types
 
@@ -92,3 +94,27 @@ def test_prepare_config_rejects_missing_or_incompatible_pipeline():
     prepare.build_config({"config": {"pipelines": []}})
   with pytest.raises(ValueError, match="Unsupported metadata pipeline"):
     prepare.build_config({"config": {"pipelines": [{"name": "bad", "pipeline": "fakesrc"}]}})
+
+
+def test_install_generates_and_preserves_reid_certificates(tmp_path):
+  installer = tmp_path / "install.sh"
+  shutil.copyfile(APP_DIR / "install.sh", installer)
+  command = ["bash", str(installer), "--reid-certs-only"]
+  subprocess.run(command, check=True, capture_output=True)
+  cert_dir = tmp_path / "src/secrets/reid"
+  assert cert_dir.stat().st_mode & 0o777 == 0o700
+  for name in ("client", "server"):
+    assert (cert_dir / f"{name}.key").stat().st_mode & 0o777 == 0o644
+    verify = ["openssl", "verify", "-CAfile", str(cert_dir / "ca.crt"),
+              "-purpose", f"ssl{name}"]
+    if name == "server":
+      verify += ["-verify_hostname", "reid.scenescape.intel.com"]
+    subprocess.run(verify + [str(cert_dir / f"{name}.crt")], check=True, capture_output=True)
+  original = (cert_dir / "server.key").read_bytes()
+  subprocess.run(command, check=True, capture_output=True)
+  assert (cert_dir / "server.key").read_bytes() == original
+  (cert_dir / "client.crt").unlink()
+  result = subprocess.run(command, capture_output=True, text=True)
+  assert result.returncode != 0
+  assert "Incomplete ReID certificates" in result.stderr
+  assert (cert_dir / "server.key").read_bytes() == original

@@ -165,15 +165,15 @@ services:
 
 secrets:
   reid-ca:
-    file: ${REID_CA_FILE:?Set REID_CA_FILE to the VDMS CA certificate}
+    file: ${REID_CA_FILE:-./smart-intersection/src/secrets/reid/ca.crt}
   reid-client-cert:
-    file: ${REID_CLIENT_CERT_FILE:?Set REID_CLIENT_CERT_FILE to the ReID client certificate}
+    file: ${REID_CLIENT_CERT_FILE:-./smart-intersection/src/secrets/reid/client.crt}
   reid-client-key:
-    file: ${REID_CLIENT_KEY_FILE:?Set REID_CLIENT_KEY_FILE to the ReID client key}
+    file: ${REID_CLIENT_KEY_FILE:-./smart-intersection/src/secrets/reid/client.key}
   reid-server-cert:
-    file: ${REID_SERVER_CERT_FILE:?Set REID_SERVER_CERT_FILE to the VDMS server certificate}
+    file: ${REID_SERVER_CERT_FILE:-./smart-intersection/src/secrets/reid/server.crt}
   reid-server-key:
-    file: ${REID_SERVER_KEY_FILE:?Set REID_SERVER_KEY_FILE to the VDMS server key}
+    file: ${REID_SERVER_KEY_FILE:-./smart-intersection/src/secrets/reid/server.key}
 
 volumes:
   reid-data:

@@ -1,5 +1,56 @@
 #!/bin/bash -e
 
+generate_reid_certificates() (
+    set -e
+    local secrets_dir cert_dir temp_dir file
+    secrets_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/src/secrets"
+    cert_dir="$secrets_dir/reid"
+    mkdir -p "$secrets_dir"
+    if [ -e "$cert_dir" ]; then
+        for file in ca.crt client.crt client.key server.crt server.key; do
+            if [ ! -f "$cert_dir/$file" ]; then
+                echo "Incomplete ReID certificates in $cert_dir; restore the missing files before continuing." >&2
+                return 1
+            fi
+        done
+        return 0
+    fi
+
+    umask 077
+    temp_dir=$(mktemp -d "$secrets_dir/.reid.XXXXXXXX")
+    trap 'rm -rf "$temp_dir"' EXIT
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+        -keyout "$temp_dir/ca.key" -out "$temp_dir/ca.crt" \
+        -subj "/CN=Smart Intersection ReID CA" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign"
+    openssl req -new -newkey rsa:2048 -nodes \
+        -keyout "$temp_dir/server.key" -out "$temp_dir/server.csr" \
+        -subj "/CN=reid.scenescape.intel.com"
+    openssl x509 -req -days 825 -in "$temp_dir/server.csr" \
+        -CA "$temp_dir/ca.crt" -CAkey "$temp_dir/ca.key" -CAcreateserial \
+        -out "$temp_dir/server.crt" -extfile <(printf '%s\n' \
+            'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
+            'extendedKeyUsage=serverAuth' 'subjectAltName=DNS:reid.scenescape.intel.com')
+    openssl req -new -newkey rsa:2048 -nodes \
+        -keyout "$temp_dir/client.key" -out "$temp_dir/client.csr" \
+        -subj "/CN=smart-intersection-reid-client"
+    openssl x509 -req -days 825 -in "$temp_dir/client.csr" \
+        -CA "$temp_dir/ca.crt" -CAkey "$temp_dir/ca.key" -CAcreateserial \
+        -out "$temp_dir/client.crt" -extfile <(printf '%s\n' \
+            'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
+            'extendedKeyUsage=clientAuth')
+    rm -f "$temp_dir/ca.key" "$temp_dir/ca.srl" "$temp_dir/server.csr" "$temp_dir/client.csr"
+    chmod 644 "$temp_dir/ca.crt" "$temp_dir/client.crt" "$temp_dir/client.key" \
+        "$temp_dir/server.crt" "$temp_dir/server.key"
+    mv -T "$temp_dir" "$cert_dir"
+)
+
+if [ "${1:-}" = "--reid-certs-only" ]; then
+    generate_reid_certificates
+    exit
+fi
+
 docker run --rm -t \
     -e http_proxy -e https_proxy -e no_proxy \
     -v $(pwd)/init.sh:/init.sh \
@@ -21,6 +72,8 @@ if [ "${ENABLE_TC}" = "true" ]; then
 fi
 
 sudo chown -R $USER:$USER src/secrets
+
+generate_reid_certificates
 
 mkdir -p src/nginx/ssl
 cd src/nginx/ssl
